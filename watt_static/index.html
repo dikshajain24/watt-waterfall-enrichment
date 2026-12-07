@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Watt Waterfall Enrichment</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=IBM+Plex+Mono:wght@400;500&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="atmosphere" aria-hidden="true"></div>
+
+  <aside class="rail">
+    <div class="rail-brand">
+      <span class="bolt" aria-hidden="true"></span>
+      <span>Watt</span>
+    </div>
+    <nav class="tabs" aria-label="Enrichment flows">
+      <button class="tab active" data-flow="waterfall" type="button">
+        <span class="tab-label">Waterfall</span>
+        <span class="tab-hint">live</span>
+      </button>
+      <button class="tab soon" data-flow="psc" type="button" disabled>
+        <span class="tab-label">PSC</span>
+        <span class="tab-hint">soon</span>
+      </button>
+      <button class="tab soon" data-flow="mailaccess" type="button" disabled>
+        <span class="tab-label">Mailaccess</span>
+        <span class="tab-hint">soon</span>
+      </button>
+    </nav>
+  </aside>
+
+  <main class="stage">
+    <header class="hero">
+      <p class="eyebrow">Standalone enrichment</p>
+      <h1>Watt <em>Waterfall</em> Enrichment</h1>
+      <p class="lede">Drop a leads CSV. Watch the free waterfall run live. Download alt contacts.</p>
+    </header>
+
+    <section class="flow-panel" id="panel-waterfall">
+      <div class="cascade" id="cascade" aria-label="Waterfall stages">
+        <div class="cascade-step" data-stage="1">
+          <span class="num">01</span>
+          <span class="name">Website</span>
+          <span class="pipe"></span>
+        </div>
+        <div class="cascade-step" data-stage="2">
+          <span class="num">02</span>
+          <span class="name">Deep crawl</span>
+          <span class="pipe"></span>
+        </div>
+        <div class="cascade-step" data-stage="3">
+          <span class="num">03</span>
+          <span class="name">Guess + MX</span>
+          <span class="pipe"></span>
+        </div>
+        <div class="cascade-step muted" data-stage="4">
+          <span class="num">04</span>
+          <span class="name">Mailaccess</span>
+        </div>
+      </div>
+
+      <div class="drop" id="dropzone">
+        <input type="file" id="file" accept=".csv,text/csv" hidden />
+        <p class="drop-title">Drop CSV here</p>
+        <p class="drop-sub">or click to browse · Katherine-style leads with email column</p>
+        <p class="file-name" id="fileName"></p>
+      </div>
+
+      <div class="controls">
+        <label class="field">
+          <span>Limit domains</span>
+          <input type="number" id="limit" value="200" min="0" step="10" />
+        </label>
+        <label class="field">
+          <span>Workers</span>
+          <input type="number" id="workers" value="12" min="1" max="32" />
+        </label>
+        <label class="field">
+          <span>Stop at</span>
+          <input type="number" id="stopAt" value="3" min="1" max="10" />
+        </label>
+        <label class="check" title="Same CSV + higher limit: skips domains already done and continues">
+          <input type="checkbox" id="resume" />
+          <span>Resume same file</span>
+        </label>
+        <button type="button" class="cta" id="startBtn" disabled>Run waterfall</button>
+      </div>
+
+      <div class="stats" id="stats" hidden>
+        <div class="stat"><span class="k">Progress</span><span class="v" id="statProgress">—</span></div>
+        <div class="stat"><span class="k">Hit rate</span><span class="v" id="statHit">—</span></div>
+        <div class="stat"><span class="k">Hits / misses</span><span class="v" id="statHM">—</span></div>
+        <div class="stat"><span class="k">Elapsed</span><span class="v" id="statTime">—</span></div>
+      </div>
+
+      <div class="console-wrap">
+        <div class="console-head">
+          <span>Live flow</span>
+          <span id="jobStatus">idle</span>
+        </div>
+        <pre class="console" id="console" aria-live="polite"></pre>
+      </div>
+
+      <div class="outro" id="outro" hidden>
+        <p id="doneMsg"></p>
+        <a class="cta ghost" id="downloadBtn" href="#">Download enriched CSV</a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

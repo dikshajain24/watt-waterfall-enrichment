@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: watt-waterfall-enrichment
+    runtime: docker
+    plan: free
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: PYTHONUNBUFFERED
+        value: "1"
