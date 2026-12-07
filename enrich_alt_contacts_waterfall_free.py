@@ -31,8 +31,9 @@ from urllib.parse import urljoin, urlparse
 import pandas as pd
 
 from enrich_alt_contacts_free import (
-    SESSION,
+    configure_polite_fetch,
     domain_of,
+    fetch,
     guess_name_from_local,
     harvest_domain,
     is_generic,
@@ -101,21 +102,8 @@ def pattern_emails(first: str, last: str, domain: str) -> list[str]:
     return uniq
 
 
-def fetch(url: str, timeout: float = 6) -> str:
-    try:
-        r = SESSION.get(url, timeout=timeout, allow_redirects=True)
-        if r.status_code >= 400:
-            return ""
-        ctype = (r.headers.get("content-type") or "").lower()
-        if "html" not in ctype and "text" not in ctype:
-            return ""
-        return r.text
-    except Exception:
-        return ""
-
-
 def stage1_website(domain: str) -> list[dict]:
-    emails, _pages = harvest_domain(domain, timeout=6.0, path_workers=8)
+    emails, _pages = harvest_domain(domain, timeout=6.0, path_workers=4)
     rows = []
     for em, name in emails.items():
         if is_generic(em):
@@ -485,7 +473,7 @@ def run_waterfall(
     input_path: Path,
     out_path: Path,
     limit: int = 0,
-    workers: int = 12,
+    workers: int = 8,
     stop_at: int = 3,
     resume: bool = False,
     use_mailaccess: bool = False,
@@ -497,11 +485,16 @@ def run_waterfall(
         if on_event:
             on_event(ev)
 
+    # Safety net for shared/team use: cap in-flight HTTP + spacing between requests
+    workers = max(1, min(int(workers), 12))
+    configure_polite_fetch(max_in_flight=min(8, workers + 2), min_gap_sec=0.12)
+
     emit({
         "type": "start",
         "verify_mode": verify_mode,
         "mailaccess": use_mailaccess,
         "workers": workers,
+        "polite_fetch": True,
     })
 
     leads = load_leads(Path(input_path))
@@ -611,7 +604,7 @@ def main() -> None:
     p.add_argument("--input", "-i", required=True)
     p.add_argument("--out", "-o", default="alt_contacts_waterfall_free.csv")
     p.add_argument("--limit", type=int, default=200)
-    p.add_argument("--workers", type=int, default=12)
+    p.add_argument("--workers", type=int, default=8)
     p.add_argument("--stop-at", type=int, default=3)
     p.add_argument("--resume", action="store_true")
     p.add_argument("--use-mailaccess", action="store_true",

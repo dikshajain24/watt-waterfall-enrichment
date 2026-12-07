@@ -44,7 +44,7 @@ def home() -> HTMLResponse:
 async def create_job(
     file: UploadFile = File(...),
     limit: int = Form(200),
-    workers: int = Form(12),
+    workers: int = Form(8),
     stop_at: int = Form(3),
     resume: str = Form("0"),
 ) -> dict:
@@ -93,7 +93,7 @@ async def create_job(
                 input_path=in_path,
                 out_path=out_path,
                 limit=int(limit or 0),
-                workers=max(1, int(workers or 12)),
+                workers=max(1, min(int(workers or 8), 12)),
                 stop_at=max(1, int(stop_at or 3)),
                 resume=do_resume,
                 use_mailaccess=False,

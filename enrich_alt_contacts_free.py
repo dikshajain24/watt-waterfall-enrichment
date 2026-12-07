@@ -15,10 +15,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.parse import urlparse
 
 import pandas as pd
 import requests
@@ -69,6 +72,47 @@ SESSION.headers.update({
     "Accept": "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8",
 })
 
+# --- polite fetch safety net (shared across workers / team use) ---
+_HTTP_SEM = threading.Semaphore(8)          # max in-flight HTTP requests
+_RATE_LOCK = threading.Lock()
+_NEXT_SLOT = 0.0
+_MIN_GAP_SEC = 0.12                         # global spacing between request starts
+_HOST_COOLDOWN: dict[str, float] = {}       # host -> epoch when allowed again
+_HOST_LOCK = threading.Lock()
+
+
+def configure_polite_fetch(
+    max_in_flight: int = 8,
+    min_gap_sec: float = 0.12,
+) -> None:
+    """Tune scrape politeness (call once at job start if needed)."""
+    global _HTTP_SEM, _MIN_GAP_SEC
+    _HTTP_SEM = threading.Semaphore(max(1, int(max_in_flight)))
+    _MIN_GAP_SEC = max(0.0, float(min_gap_sec))
+
+
+def _wait_for_slot(host: str) -> bool:
+    """Rate-limit + honor host cooldown. False = skip this host for now."""
+    global _NEXT_SLOT
+    now = time.time()
+    with _HOST_LOCK:
+        until = _HOST_COOLDOWN.get(host, 0.0)
+        if until > now:
+            return False
+    with _RATE_LOCK:
+        now = time.time()
+        wait = max(0.0, _NEXT_SLOT - now)
+        jitter = random.uniform(0.0, 0.08)
+        _NEXT_SLOT = max(now, _NEXT_SLOT) + _MIN_GAP_SEC + jitter
+    if wait:
+        time.sleep(wait)
+    return True
+
+
+def _cooldown_host(host: str, seconds: float) -> None:
+    with _HOST_LOCK:
+        _HOST_COOLDOWN[host] = max(_HOST_COOLDOWN.get(host, 0.0), time.time() + seconds)
+
 
 def domain_of(email: str) -> str:
     email = (email or "").strip().strip("'\"").lower()
@@ -112,16 +156,31 @@ def guess_name_from_local(local: str) -> str:
 
 
 def fetch(url: str, timeout: float = 6) -> str:
-    try:
-        r = SESSION.get(url, timeout=timeout, allow_redirects=True)
-        if r.status_code >= 400:
-            return ""
-        ctype = (r.headers.get("content-type") or "").lower()
-        if "html" not in ctype and "text" not in ctype:
-            return ""
-        return r.text
-    except Exception:
+    """Polite GET: global concurrency cap, spacing/jitter, 429/403 host cooldown."""
+    host = (urlparse(url).hostname or "").lower()
+    if host and not _wait_for_slot(host):
         return ""
+    with _HTTP_SEM:
+        try:
+            r = SESSION.get(url, timeout=timeout, allow_redirects=True)
+            if r.status_code in (403, 429, 503):
+                retry_after = r.headers.get("Retry-After")
+                try:
+                    cool = float(retry_after) if retry_after and str(retry_after).isdigit() else 20.0
+                except Exception:
+                    cool = 20.0
+                cool = min(max(cool, 8.0), 60.0)
+                if host:
+                    _cooldown_host(host, cool)
+                return ""
+            if r.status_code >= 400:
+                return ""
+            ctype = (r.headers.get("content-type") or "").lower()
+            if "html" not in ctype and "text" not in ctype:
+                return ""
+            return r.text
+        except Exception:
+            return ""
 
 
 def _ingest_html_emails(html: str, domain: str, emails: dict[str, str]) -> None:
@@ -143,7 +202,7 @@ def _ingest_html_emails(html: str, domain: str, emails: dict[str, str]) -> None:
                 emails[em] = label.title()
 
 
-def harvest_domain(domain: str, timeout: float = 6.0, path_workers: int = 8) -> tuple[dict[str, str], int]:
+def harvest_domain(domain: str, timeout: float = 6.0, path_workers: int = 4) -> tuple[dict[str, str], int]:
     """Return {email: name_or_blank}, pages_ok. Fetches contact/about/team paths in parallel."""
     emails: dict[str, str] = {}
     pages_ok = 0
@@ -153,7 +212,7 @@ def harvest_domain(domain: str, timeout: float = 6.0, path_workers: int = 8) -> 
     urls.append(f"http://{domain}/")
     urls.append(f"http://{domain}")
 
-    with ThreadPoolExecutor(max_workers=max(2, path_workers)) as ex:
+    with ThreadPoolExecutor(max_workers=max(2, min(path_workers, 4))) as ex:
         futs = [ex.submit(fetch, url, timeout) for url in urls]
         for fut in as_completed(futs):
             html = fut.result()

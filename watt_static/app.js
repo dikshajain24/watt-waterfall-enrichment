@@ -90,7 +90,7 @@
     const fd = new FormData();
     fd.append("file", selectedFile);
     fd.append("limit", document.getElementById("limit").value || "0");
-    fd.append("workers", document.getElementById("workers").value || "12");
+    fd.append("workers", document.getElementById("workers").value || "8");
     fd.append("stop_at", document.getElementById("stopAt").value || "3");
     fd.append("resume", document.getElementById("resume").checked ? "1" : "0");
 
